@@ -1,0 +1,134 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a release from this run
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install native toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v clang > /dev/null 2>&1 || ! dpkg -s zlib1g-dev > /dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang zlib1g-dev
+          fi
+
+      - name: Build
+        run: dotnet build -c Release -p:Version="$VERSION"
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: Publish native executable
+        run: >
+          dotnet publish src/TuxGuitar.Mcp -c Release -r ${{ matrix.rid }}
+          -p:PublishAot=true -p:InvariantGlobalization=true -p:Version="$VERSION" -o publish
+
+      - name: Smoke test native executable
+        env:
+          TUXGUITAR_MCP_SERVER_EXE: ${{ github.workspace }}/publish/${{ runner.os == 'Windows' && 'TuxGuitar.Mcp.exe' || 'TuxGuitar.Mcp' }}
+          TUXGUITAR_MCP_EXPECTED_VERSION: ${{ env.VERSION }}
+        run: dotnet test tests/TuxGuitar.Mcp.Tests -c Release --no-build --filter "FullyQualifiedName~StdioIntegration"
+
+      - name: Package
+        run: bash scripts/package.sh native ${{ matrix.rid }} "$VERSION" publish dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  portable:
+    name: Build portable archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish framework-dependent build
+        run: dotnet publish src/TuxGuitar.Mcp -c Release -p:Version="$VERSION" -o publish-portable
+
+      - name: Package
+        run: bash scripts/package.sh portable portable "$VERSION" publish-portable dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-portable
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [build, portable]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: package-*
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v$VERSION" dist/*
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "v$VERSION" --generate-notes

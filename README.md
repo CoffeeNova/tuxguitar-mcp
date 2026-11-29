@@ -6,8 +6,23 @@ The main input is `add_tex`, a compact text format based on a subset of [alphaTe
 
 ## Requirements
 
-- .NET 10 SDK (the projects target `net10.0`).
+- A release download needs nothing else for the native executables. Building from source and the portable archive need the .NET 10 SDK or runtime (the projects target `net10.0`).
 - TuxGuitar (or any other GP5 reader) to open the result.
+
+## Install from a release
+
+Every push to `main` that changes more than Markdown files and `docs/` publishes a [GitHub release](https://github.com/CoffeeNova/tuxguitar-mcp/releases) named `v1.0.<run number>`, provided the build and the tests pass on all three systems. If several pushes arrive in quick succession, GitHub queues only one pending run, so some intermediate pushes can end without a release of their own. Pick the archive for your system:
+
+| Archive | Contents |
+| --- | --- |
+| `tuxguitar-mcp-v<version>-win-x64.zip` | Native executable `TuxGuitar.Mcp.exe` for Windows x64. |
+| `tuxguitar-mcp-v<version>-linux-x64.tar.gz` | Native executable `TuxGuitar.Mcp` for Linux x64. |
+| `tuxguitar-mcp-v<version>-osx-arm64.tar.gz` | Native executable `TuxGuitar.Mcp` for Apple Silicon Macs. |
+| `tuxguitar-mcp-v<version>-portable.zip` | Framework-dependent build for any system with the .NET 10 runtime: `dotnet TuxGuitar.Mcp.dll`. |
+
+Extract the archive anywhere and register the executable (see below). The native executables are built with Native AOT, so they need no .NET installation. The Linux executable is built on the `ubuntu-latest` runner, so expect it to need a glibc at least as new as that image provides and not to run on musl systems such as Alpine (an expectation from how native binaries are linked, not tested). The version shown by `tuxguitar_ping` is the release version.
+
+On macOS a downloaded binary may be blocked by Gatekeeper because it is not signed or notarized. If that happens, remove the quarantine flag with `xattr -d com.apple.quarantine TuxGuitar.Mcp`. This is a hypothesis from how macOS treats downloaded files and has not been verified on a release build.
 
 ## Build
 
@@ -17,9 +32,32 @@ dotnet build -c Release
 
 The server is `src\TuxGuitar.Mcp\bin\Release\net10.0\TuxGuitar.Mcp.dll`. Run the tests with `dotnet test`.
 
+To build the native executable yourself (what the release pipeline does), publish with Native AOT for your platform. This needs the platform C++ toolchain (Visual Studio C++ build tools on Windows, `clang` and `zlib1g-dev` on Linux, Xcode command line tools on macOS):
+
+```powershell
+dotnet publish src/TuxGuitar.Mcp -c Release -r win-x64 -p:PublishAot=true -p:InvariantGlobalization=true -o publish
+```
+
+Replace `win-x64` with `linux-x64` or `osx-arm64` as needed. `PublishAot` is passed on the command line on purpose, so regular builds and tests stay on the normal runtime.
+
 ## Register in OpenCode
 
-Add the server to your OpenCode config (replace `<repo>` with the path of this repository):
+Add the server to your OpenCode config. With a native executable from a release (replace the path):
+
+```json
+{
+  "mcp": {
+    "tuxguitar": {
+      "type": "local",
+      "command": ["C:\\tools\\tuxguitar-mcp\\TuxGuitar.Mcp.exe"],
+      "environment": {},
+      "enabled": true
+    }
+  }
+}
+```
+
+When running from a source checkout, use the dll instead (replace `<repo>` with the path of this repository):
 
 ```json
 {
@@ -34,7 +72,7 @@ Add the server to your OpenCode config (replace `<repo>` with the path of this r
 }
 ```
 
-Any other MCP client works the same way: start `dotnet <path to TuxGuitar.Mcp.dll>` and talk MCP over stdin and stdout. All logging goes to stderr.
+Any other MCP client works the same way: start the executable (or `dotnet <path to TuxGuitar.Mcp.dll>`) and talk MCP over stdin and stdout. All logging goes to stderr.
 
 ## Tools
 
@@ -89,7 +127,8 @@ The full reference with one example per construct is in [docs/alphatex-subset.md
 ## License and provenance
 
 - `src/TuxGuitar.Gp5` (song model, GP5 writer, alphaTex subset parser) is licensed `LGPL-3.0-only`. The writer is a close port of the GP5 writer in [PyGuitarPro](https://github.com/Perlence/PyGuitarPro) 0.11 (`LGPL-3.0-only`), and every ported file names its source file in a header comment. The license text is in `src/TuxGuitar.Gp5/LICENSE`.
-- `src/TuxGuitar.Mcp` (the MCP host and tools) and `tests/` are licensed under the MIT license (see `LICENSE`). The server uses the Gp5 library as a separate assembly.
+- `src/TuxGuitar.Mcp` (the MCP host and tools) and `tests/` are licensed under the MIT license (see `LICENSE`). In a source build and in the portable archive the server uses the Gp5 library as a separate assembly (`TuxGuitar.Gp5.dll`).
+- The native executables compile the server and the Gp5 library into one binary, so they are a combined work of MIT and LGPL-3.0 code. The complete corresponding source is this repository at the release tag, and you can rebuild the executable with a modified library as described above. Each archive contains `LICENSE`, `LICENSE-LGPL-3.0`, `LICENSE-GPL-3.0` (the LGPL requires the GPL text to accompany a combined work) and `NOTICE.txt`. This is a statement of how the project is distributed, not legal advice. If you need the library to stay a separate replaceable file, use the portable archive.
 - The tool surface follows the reference project [tuxguitar-claude-mcp](https://github.com/feroxiphone-bot/tuxguitar-claude-mcp), which is MIT licensed. No code was copied from it.
 - The golden files in `tests/fixtures` are test data generated with PyGuitarPro 0.11. How they were produced is described in [tests/fixtures/README.md](tests/fixtures/README.md).
 

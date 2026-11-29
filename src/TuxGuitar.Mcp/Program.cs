@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TuxGuitar.Mcp;
+using TuxGuitar.Mcp.Serialization;
 using TuxGuitar.Mcp.Tools;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -13,6 +14,6 @@ builder.Services.AddSingleton<SessionState>();
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithTools<TabTools>();
+    .WithTools<TabTools>(McpSerialization.Options);
 
 await builder.Build().RunAsync();

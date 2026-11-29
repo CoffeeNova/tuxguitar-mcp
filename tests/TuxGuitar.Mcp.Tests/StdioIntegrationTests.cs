@@ -19,16 +19,14 @@ public sealed class StdioIntegrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        // The project reference copies TuxGuitar.Mcp.dll, its runtimeconfig and deps next to the test assembly,
-        // so the same lookup works for Debug and Release.
-        var dll = Path.Combine(AppContext.BaseDirectory, "TuxGuitar.Mcp.dll");
-        Assert.True(File.Exists(dll), $"Server not found at {dll}");
+        var (command, arguments) = ServerLauncher.Resolve(
+            Environment.GetEnvironmentVariable(ServerLauncher.ExeVariable), AppContext.BaseDirectory);
 
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = "tuxguitar-test",
-            Command = "dotnet",
-            Arguments = [dll],
+            Command = command,
+            Arguments = arguments,
             ShutdownTimeout = TimeSpan.FromSeconds(5),
         });
 
@@ -72,6 +70,12 @@ public sealed class StdioIntegrationTests : IAsyncLifetime
         Assert.NotEqual(true, result.IsError);
         Assert.StartsWith("ok ", Text(result));
         Assert.True(Text(result).Length > 3);
+
+        var expectedVersion = Environment.GetEnvironmentVariable(ServerLauncher.ExpectedVersionVariable);
+        if (!string.IsNullOrEmpty(expectedVersion))
+        {
+            Assert.Equal("ok " + expectedVersion, Text(result));
+        }
     }
 
     [Fact]
@@ -84,6 +88,69 @@ public sealed class StdioIntegrationTests : IAsyncLifetime
         Assert.True(result.IsError);
         Assert.StartsWith("An error occurred invoking 'add_tex': ", Text(result));
         Assert.True(Text(result).Length > "An error occurred invoking 'add_tex': ".Length);
+    }
+
+    [Fact]
+    public async Task AddBeats_WithBendObject_BindsThroughStdio()
+    {
+        await CallAsync("create_track", new { name = "Guitar", tuning = new[] { 64, 59, 55, 50, 45, 40 } });
+        Assert.Equal("0", Text(await CallAsync("add_measure", new { time_signature = new[] { 4, 4 } })));
+
+        var beats = new object[]
+        {
+            new
+            {
+                duration = "quarter",
+                notes = new[]
+                {
+                    new
+                    {
+                        @string = 1,
+                        fret = 5,
+                        palmMute = true,
+                        bend = new { points = new[] { new { position = 0, value = 0 }, new { position = 12, value = 4 } } },
+                    },
+                },
+            },
+            new { duration = "half", dotted = true, notes = Array.Empty<object>() },
+        };
+        var result = await CallAsync("add_beats", new { track_id = "track-1", measure_index = 0, beats });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("added: 2", Text(result));
+
+        using var song = JsonDocument.Parse(Text(await CallAsync("get_song", new { })));
+        var tex = song.RootElement.GetProperty("tracks")[0].GetProperty("tex").GetString()!;
+        Assert.Contains("pm", tex);
+        Assert.Contains("be (0 0 60 4)", tex);
+    }
+
+    [Fact]
+    public async Task AddMeasure_WithAndWithoutTempo_BindsThroughStdio()
+    {
+        Assert.Equal("0", Text(await CallAsync("add_measure", new { time_signature = new[] { 4, 4 }, tempo = 96 })));
+        Assert.Equal("1", Text(await CallAsync("add_measure", new { time_signature = new[] { 3, 4 } })));
+
+        using var song = JsonDocument.Parse(Text(await CallAsync("get_song", new { })));
+        var measures = song.RootElement.GetProperty("measures");
+        Assert.Equal(96, measures[0].GetProperty("tempo").GetInt32());
+        Assert.Equal(96, measures[1].GetProperty("tempo").GetInt32());
+        Assert.Equal(3, measures[1].GetProperty("ts")[0].GetInt32());
+    }
+
+    [Fact]
+    public async Task ListTools_AddBeatsSchema_IsOptionalExceptDurationAndString()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        var tools = await _client!.ListToolsAsync(cancellationToken: cts.Token);
+        var addBeats = tools.Single(t => t.Name == "add_beats");
+
+        Assert.False(string.IsNullOrWhiteSpace(addBeats.Description));
+        var beat = addBeats.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("beats").GetProperty("items");
+        Assert.Equal(["duration"], beat.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
+        var note = beat.GetProperty("properties").GetProperty("notes").GetProperty("items");
+        Assert.Equal(["string"], note.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
+        Assert.True(note.GetProperty("properties").TryGetProperty("palmMute", out _));
     }
 
     [Fact]

@@ -217,6 +217,12 @@ public sealed class SongEditor
     /// <summary>Pads and writes the song as GP5. The in-memory song is not changed. The target is replaced only when the whole file was written.</summary>
     public SaveResult Save(string path)
     {
+        // Path.GetFullPath rejects whitespace-only paths on Windows but accepts them on Unix, where they are valid file names.
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ArgumentException("The path is empty or whitespace.", nameof(path));
+        }
+
         var (prepared, padded) = SavePreparation.Prepare(Song);
         var fullPath = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(fullPath)!;

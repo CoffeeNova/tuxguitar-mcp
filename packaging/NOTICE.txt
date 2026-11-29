@@ -1,0 +1,26 @@
+tuxguitar-mcp: license notice
+
+tuxguitar-mcp consists of two parts with different licenses:
+
+  - The MCP server (src/TuxGuitar.Mcp) and the tests are licensed under the MIT License. See the file LICENSE.
+  - The library TuxGuitar.Gp5 (src/TuxGuitar.Gp5) is licensed under the GNU Lesser General Public License, version 3 only (LGPL-3.0-only). It contains a port of parts of PyGuitarPro 0.11 (https://github.com/Perlence/PyGuitarPro). See the file LICENSE-LGPL-3.0. The LGPL builds on the GNU General Public License version 3, whose text is included as LICENSE-GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.txt).
+
+Native executables (the win-x64, linux-x64 and osx-arm64 archives):
+
+  The executable is a combined work: the MIT-licensed server and the LGPL-licensed TuxGuitar.Gp5 library are compiled into one native binary (Native AOT).
+
+  The complete corresponding source code is the repository https://github.com/CoffeeNova/tuxguitar-mcp at the tag named in the release this archive belongs to.
+
+  You can rebuild the executable with a modified version of TuxGuitar.Gp5 by editing the sources under src/TuxGuitar.Gp5 and running:
+
+    dotnet publish src/TuxGuitar.Mcp -c Release -r <rid> -p:PublishAot=true -p:InvariantGlobalization=true
+
+  where <rid> is win-x64, linux-x64 or osx-arm64. Building needs the .NET 10 SDK and the platform C++ toolchain required by Native AOT.
+
+Portable archive:
+
+  The portable archive keeps TuxGuitar.Gp5.dll as a separate assembly that you can replace with your own build of the library. It runs with the .NET 10 runtime: dotnet TuxGuitar.Mcp.dll.
+
+Third-party packages:
+
+  The server uses NuGet packages (ModelContextProtocol and Microsoft.Extensions.*) that carry their own licenses. They are not covered by the licenses above.
