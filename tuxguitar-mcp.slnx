@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TuxGuitar.Gp5/TuxGuitar.Gp5.csproj" />
+    <Project Path="src/TuxGuitar.Mcp/TuxGuitar.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TuxGuitar.Gp5.Tests/TuxGuitar.Gp5.Tests.csproj" />
+    <Project Path="tests/TuxGuitar.Mcp.Tests/TuxGuitar.Mcp.Tests.csproj" />
+  </Folder>
+</Solution>
